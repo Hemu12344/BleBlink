@@ -1,61 +1,133 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>ESP32 BLE Controller</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 Controller</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            text-align: center;
+            background-color: #f4f7f6;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+        .container {
+            max-width: 400px;
+            margin: 40px auto;
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        h2 {
+            color: #2c3e50;
+            margin-bottom: 25px;
+        }
+        button {
+            width: 100%;
+            padding: 15px;
+            margin: 10px 0;
+            font-size: 16px;
+            font-weight: bold;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.1s, background-color 0.2s;
+        }
+        button:active {
+            transform: scale(0.98);
+        }
+        .btn-connect {
+            background-color: #3498db;
+            color: white;
+        }
+        .btn-on {
+            background-color: #2ecc71;
+            color: white;
+        }
+        .btn-off {
+            background-color: #e74c3c;
+            color: white;
+        }
+        #statusLog {
+            margin-top: 20px;
+            font-size: 14px;
+            color: #7f8c8d;
+            font-style: italic;
+        }
+    </style>
 </head>
-<body style="font-family: Arial, sans-serif; text-align: center; margin-top: 50px;">
+<body>
 
-    <h2>ESP32 BLE Command Center</h2>
-    <button onclick="connectBLE()" style="padding: 10px 20px; font-size: 16px;">1. Connect to ESP32</button>
-    <br><br>
-    <button onclick="sendCommand('ON')" style="padding: 15px 30px; font-size: 18px; background-color: green; color: white;">Turn ON</button>
-    <button onclick="sendCommand('OFF')" style="padding: 15px 30px; font-size: 18px; background-color: red; color: white;">Turn OFF</button>
+<div class="container">
+    <h2>ESP32 BLE Controller</h2>
+    
+    <button class="btn-connect" onclick="connectBLE()">1. Connect to Hardware</button>
+    <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
+    <button class="btn-on" onclick="sendCommand('ON')">Turn ON</button>
+    <button class="btn-off" onclick="sendCommand('OFF')">Turn OFF</button>
+    
+    <div id="statusLog">Status: Disconnected</div>
+</div>
 
-    <script>
-        // Use your exact UUIDs from your ESP32 code (lowercase required by Web Bluetooth)
-        const serviceUuid = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
-        const characteristicUuid = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
-        let targetCharacteristic;
+<script>
+    // Critical: These MUST stay strictly lowercase inside JavaScript for Web BLE to work
+    const serviceUuid = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+    const characteristicUuid = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+    let targetCharacteristic = null;
 
-        async function connectBLE() {
-            try {
-                console.log('Requesting BLE Device...');
-                const device = await navigator.bluetooth.requestDevice({
-                    filters: [{ name: 'My_Scratch_BLE_Device' }],
-                    optionalServices: [serviceUuid]
-                });
+    function updateLog(message) {
+        document.getElementById('statusLog').innerText = "Status: " + message;
+        console.log(message);
+    }
 
-                console.log('Connecting to GATT Server...');
-                const server = await device.gatt.connect();
+    async function connectBLE() {
+        updateLog("Requesting device scan...");
+        try {
+            // Filter strictly by the GAP Name broadcasted by the ESP32
+            const device = await navigator.bluetooth.requestDevice({
+                filters: [{ name: 'My_Scratch_BLE_Device' }],
+                optionalServices: [serviceUuid]
+            });
 
-                console.log('Getting Service...');
-                const service = await server.getPrimaryService(serviceUuid);
+            updateLog("Connecting to GATT Server...");
+            const server = await device.gatt.connect();
 
-                console.log('Getting Characteristic...');
-                targetCharacteristic = await service.getCharacteristic(characteristicUuid);
-                
-                alert('Connected successfully to ESP32!');
-            } catch (error) {
-                console.log('Error: ' + error);
-                alert('Connection failed: ' + error);
-            }
+            updateLog("Locating Service profile...");
+            const service = await server.getPrimaryService(serviceUuid);
+
+            updateLog("Locating Characteristic channel...");
+            targetCharacteristic = await service.getCharacteristic(characteristicUuid);
+            
+            updateLog("Connected successfully to ESP32!");
+            alert("Success! Connected to My_Scratch_BLE_Device.");
+        } catch (error) {
+            updateLog("Error: " + error);
+            alert("Connection Failed: Ensure Bluetooth/Location are active and nRF Connect is disconnected.");
         }
+    }
 
-        async function sendCommand(command) {
-            if (!targetCharacteristic) {
-                alert('Please connect to the BLE device first!');
-                return;
-            }
-            try {
-                // Encode the text string into bytes to transmit over BLE
-                const encoder = new TextEncoder();
-                const data = encoder.encode(command);
-                await targetCharacteristic.writeValue(data);
-                console.log('Sent: ' + command);
-            } catch (error) {
-                console.log('Error writing characteristic: ' + error);
-            }
+    async function sendCommand(command) {
+        if (!targetCharacteristic) {
+            alert("Please press 'Connect to Hardware' first!");
+            return;
         }
-    </script>
+        try {
+            updateLog("Sending command: " + command);
+            // Convert the standard text string into a raw byte buffer sequence for BLE transfer
+            const encoder = new TextEncoder();
+            const dataBuffer = encoder.encode(command);
+            
+            // Execute the GATT write command
+            await targetCharacteristic.writeValue(dataBuffer);
+            updateLog("Command '" + command + "' delivered successfully.");
+        } catch (error) {
+            updateLog("Delivery failed: " + error);
+        }
+    }
+</script>
+
 </body>
 </html>
