@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>ESP32 BLE Controller</title>
+</head>
+<body style="font-family: Arial, sans-serif; text-align: center; margin-top: 50px;">
+
+    <h2>ESP32 BLE Command Center</h2>
+    <button onclick="connectBLE()" style="padding: 10px 20px; font-size: 16px;">1. Connect to ESP32</button>
+    <br><br>
+    <button onclick="sendCommand('ON')" style="padding: 15px 30px; font-size: 18px; background-color: green; color: white;">Turn ON</button>
+    <button onclick="sendCommand('OFF')" style="padding: 15px 30px; font-size: 18px; background-color: red; color: white;">Turn OFF</button>
+
+    <script>
+        // Use your exact UUIDs from your ESP32 code (lowercase required by Web Bluetooth)
+        const serviceUuid = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+        const characteristicUuid = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+        let targetCharacteristic;
+
+        async function connectBLE() {
+            try {
+                console.log('Requesting BLE Device...');
+                const device = await navigator.bluetooth.requestDevice({
+                    filters: [{ name: 'My_Scratch_BLE_Device' }],
+                    optionalServices: [serviceUuid]
+                });
+
+                console.log('Connecting to GATT Server...');
+                const server = await device.gatt.connect();
+
+                console.log('Getting Service...');
+                const service = await server.getPrimaryService(serviceUuid);
+
+                console.log('Getting Characteristic...');
+                targetCharacteristic = await service.getCharacteristic(characteristicUuid);
+                
+                alert('Connected successfully to ESP32!');
+            } catch (error) {
+                console.log('Error: ' + error);
+                alert('Connection failed: ' + error);
+            }
+        }
+
+        async function sendCommand(command) {
+            if (!targetCharacteristic) {
+                alert('Please connect to the BLE device first!');
+                return;
+            }
+            try {
+                // Encode the text string into bytes to transmit over BLE
+                const encoder = new TextEncoder();
+                const data = encoder.encode(command);
+                await targetCharacteristic.writeValue(data);
+                console.log('Sent: ' + command);
+            } catch (error) {
+                console.log('Error writing characteristic: ' + error);
+            }
+        }
+    </script>
+</body>
+</html>
